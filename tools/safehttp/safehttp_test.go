@@ -3,6 +3,7 @@ package safehttp
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -300,20 +301,6 @@ func TestOptions_dialerControl_blocked(t *testing.T) {
 	}
 }
 
-package safehttp
-
-import (
-	"context"
-	"errors"
-	"fmt"
-	"io"
-	"net/http"
-	"net/http/httptest"
-	"net/netip"
-	"net/url"
-	"strings"
-}
-
 func ExampleNew() {
 	// A service on the loopback interface, which outside users must not reach
 	// through our server.
@@ -340,21 +327,21 @@ func ExampleOptions_checkAddr() {
 	}))
 	defer local.Close()
 
-	client, err := safehttp.New(
-		safehttp.Options{
-		// Allow loopback, deny one public range, and leave every other
-		// address to the built-in SSRF checks.
-		CheckAddr: func(addr netip.Addr) safehttp.AddrCheckResult {
-			switch {
-			case addr.IsLoopback():
-				return safehttp.AddrCheckResultAllow
-			case netip.MustParsePrefix("93.184.216.0/24").Contains(addr):
-				return safehttp.AddrCheckResultDeny
-			default:
-				return safehttp.AddrCheckResultNext
-			}
-		},
-	})
+	client, err := New(
+		Options{
+			// Allow loopback, deny one public range, and leave every other
+			// address to the built-in SSRF checks.
+			CheckAddr: func(addr netip.Addr) AddrCheckResult {
+				switch {
+				case addr.IsLoopback():
+					return AddrCheckResultAllow
+				case netip.MustParsePrefix("93.184.216.0/24").Contains(addr):
+					return AddrCheckResultDeny
+				default:
+					return AddrCheckResultNext
+				}
+			},
+		})
 	if err != nil {
 		panic(err)
 	}
@@ -370,7 +357,7 @@ func ExampleOptions_checkAddr() {
 }
 
 func ExampleOptions_checkHost() {
-	client, err := safehttp.New(safehttp.Options{
+	client, err := New(Options{
 		CheckHost: func(u *url.URL) error {
 			if strings.HasSuffix(u.Hostname(), ".internal") {
 				return errors.New("internal hosts are not fetchable")
@@ -387,7 +374,7 @@ func ExampleOptions_checkHost() {
 
 	// Refused before any DNS lookup.
 	_, err = client.Get("http://billing.internal/invoices")
-	fmt.Println(errors.Is(err, safehttp.ErrBlocked))
+	fmt.Println(errors.Is(err, ErrBlocked))
 	// Output:
 	// blocked http://billing.internal/invoices because internal hosts are not fetchable
 	// true
@@ -399,12 +386,12 @@ func ExampleWithLimits() {
 	}))
 	defer podcast.Close()
 
-	client, err := safehttp.New(safehttp.Options{
-		CheckAddr: func(addr netip.Addr) safehttp.AddrCheckResult {
+	client, err := New(Options{
+		CheckAddr: func(addr netip.Addr) AddrCheckResult {
 			if addr.IsLoopback() {
-				return safehttp.AddrCheckResultAllow
+				return AddrCheckResultAllow
 			}
-			return safehttp.AddrCheckResultNext
+			return AddrCheckResultNext
 		},
 		MaxBodyBytes: 1000,
 	})
@@ -413,7 +400,7 @@ func ExampleWithLimits() {
 	}
 
 	// Raise the body limit for this one download only.
-	ctx := safehttp.WithLimits(context.Background(), safehttp.Limits{MaxBodyBytes: 5000})
+	ctx := WithLimits(context.Background(), Limits{MaxBodyBytes: 5000})
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, podcast.URL, nil)
 	if err != nil {
 		panic(err)
